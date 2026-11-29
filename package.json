@@ -1,0 +1,53 @@
+{
+  "name": "@aphrodel/mcp",
+  "version": "1.0.0",
+  "description": "Aphrodel MCP server: payer readings and signed checks, signed data, call packs and capped x402 payments for MCP clients.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "aphrodel-mcp": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "start": "node dist/cli.js",
+    "dev": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepare": "tsup"
+  },
+  "dependencies": {
+    "@aphrodel/sdk": "github:Aphrodelme/sdk",
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "viem": "^2.21.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsup": "8.5.1",
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.0"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Aphrodelme/mcp"
+  },
+  "homepage": "https://aphrodel.me",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "aphrodel",
+    "x402",
+    "ai-agents",
+    "robinhood-chain"
+  ]
+}
