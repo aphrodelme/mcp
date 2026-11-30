@@ -14,6 +14,7 @@ import {
   verifyCheck,
   verifyDataResponse,
   preflight,
+  requestApproval,
   type PreflightStep,
   type CheckResponse,
   type DataCatalogResponse,
@@ -367,6 +368,45 @@ export function createAphrodelMcpServer(deps: McpDeps): McpServer {
 
   // ---------------------------------------------------------------- asking the owner (agent asks, owner approves)
 
+  const ask = async (input: Parameters<typeof requestApproval>[2]) => {
+    const missing = needAgent();
+    if (missing) return missing;
+    try {
+      const r = await requestApproval(wallet!, { apiUrl: cfg.apiUrl, chainId: cfg.chainId, fetch: doFetch }, input);
+      return ok({ link: `${cfg.siteUrl}${r.path}`, expiresAt: r.expiresAt, next: "Send this link to the account owner. Nothing changes until the owner approves it from the wallet that owns the account." });
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : "The request was not stored.");
+    }
+  };
+  const units = z.string().regex(/^\d{1,39}$/);
+
+  server.registerTool(
+    "aphrodel_request_increase",
+    {
+      title: "Ask for higher caps",
+      description:
+        "No charge. Requires APHRODEL_AGENT_KEY_FILE. Asks the account owner to raise this agent's caps for one token: returns an approval link for the owner. Caps can only go up here, and a raise still waits the policy's increase delay after the owner approves.",
+      inputSchema: { token: z.string().describe("capped token (0x)"), perTx: units, perDay: units, floatMax: units },
+    },
+    async ({ token, perTx, perDay, floatMax }) => (isAddress(token) ? ask({ kind: "increase", token: getAddress(token), perTx: BigInt(perTx), perDay: BigInt(perDay), floatMax: BigInt(floatMax) }) : fail("token must be a 0x address.")),
+  );
+
+  server.registerTool(
+    "aphrodel_request_topup",
+    {
+      title: "Ask for a top up",
+      description: "No charge. Requires APHRODEL_AGENT_KEY_FILE. Asks the account owner to send `amount` base units of a capped token into the agent's account: returns an approval link for the owner.",
+      inputSchema: { token: z.string().describe("capped token (0x)"), amount: units },
+    },
+    async ({ token, amount }) => (isAddress(token) ? ask({ kind: "topup", token: getAddress(token), amount: BigInt(amount) }) : fail("token must be a 0x address.")),
+  );
+
+  server.registerTool(
+    "aphrodel_request_resume",
+    { title: "Ask to resume", description: "No charge. Requires APHRODEL_AGENT_KEY_FILE. Asks the account owner to resume this agent's paused session: returns an approval link for the owner.", inputSchema: {} },
+    async () => ask({ kind: "resume" }),
+  );
+
   server.registerTool(
     "aphrodel_ensure_float",
     {
@@ -447,6 +487,13 @@ export function createAphrodelMcpServer(deps: McpDeps): McpServer {
     "buy_data_pack",
     { title: "Buy a data pack", description: "Uses one data pack after you approve the price." },
     () => say("Get the data pack price from aphrodel_pricing and tell me what it costs. Wait for my approval, then call aphrodel_data_buy_pack once. Report the calls granted and where the API key was kept."),
+  );
+
+  server.registerPrompt(
+    "ask_for_more_room",
+    { title: "Ask for more room", description: "No charge. When a payment would pass the caps, ask the owner instead of retrying." },
+    () =>
+      say("Call aphrodel_allowance. If the next payment would pass today's cap or the cap per payment, do not retry it. Ask the owner with aphrodel_request_increase (only the caps it needs) or aphrodel_request_topup, give me the approval link it returns, and wait."),
   );
 
   server.registerPrompt(

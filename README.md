@@ -51,10 +51,11 @@ npm install            # builds dist/
 | `aphrodel_ensure_float` | gas | Refills the signer's float inside the session caps |
 | `aphrodel_pay_x402` | the URL's price | Pays an x402 resource from the float |
 | `aphrodel_preflight` | free | Runs up to 10 steps against a signer's policy at the current block and names the rule that refuses each |
+| `aphrodel_request_increase`, `aphrodel_request_topup`, `aphrodel_request_resume` | free | Asks the account owner for higher caps, a top up or a resume, and returns the approval link |
 
 ## Prompts
 
-`allowance_report`, `check_a_payer`, `check_then_pay`, `buy_data_pack` and `verify_a_reading` are ready commands. Their
+`allowance_report`, `check_a_payer`, `check_then_pay`, `buy_data_pack`, `ask_for_more_room` and `verify_a_reading` are ready commands. Their
 arguments are checked (a 0x address, an https URL) before they enter the text.
 
 ## Results are data

@@ -53,7 +53,17 @@ describe("prompts", () => {
   it("lists the ready commands", async () => {
     const client = await connect({});
     const names = (await client.listPrompts()).prompts.map((p) => p.name).sort();
-    expect(names).toEqual(["allowance_report", "buy_data_pack", "check_a_payer", "check_then_pay", "verify_a_reading"]);
+    expect(names).toEqual(["allowance_report", "ask_for_more_room", "buy_data_pack", "check_a_payer", "check_then_pay", "verify_a_reading"]);
+  });
+});
+
+describe("asking the owner", () => {
+  it("lists the three request tools and asks for the agent key file before signing", async () => {
+    const client = await connect({});
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names).toEqual(expect.arrayContaining(["aphrodel_request_increase", "aphrodel_request_topup", "aphrodel_request_resume"]));
+    const r = await client.callTool({ name: "aphrodel_request_resume", arguments: {} });
+    expect(text(r)).toMatch(/APHRODEL_AGENT_KEY_FILE/);
   });
 
   it("puts only a validated address or https URL into the text", async () => {
