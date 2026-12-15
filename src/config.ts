@@ -32,6 +32,18 @@ export interface McpConfig {
    * channels on): a 402 that offers `batch-settlement` is then paid from a channel and a voucher per request. Null: off.
    */
   channelMaxDeposit: bigint | null;
+  /**
+   * Per-job escrow (`APHRODEL_JOB_ESCROW` turns the job tools on): the escrow and the USDG it holds (`APHRODEL_USDG`,
+   * default the 4663 USDG). Null: no job tools.
+   */
+  jobs: { escrow: Address; usdg: Address } | null;
+}
+
+const USDG_4663: Address = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168";
+
+function jobsFrom(env: NodeJS.ProcessEnv, chainId: number): McpConfig["jobs"] {
+  if (!env.APHRODEL_JOB_ESCROW) return null;
+  return { escrow: addr(env, "APHRODEL_JOB_ESCROW", null), usdg: addr(env, "APHRODEL_USDG", chainId === 4663 ? USDG_4663 : null) };
 }
 
 function channelMaxDepositFrom(env: NodeJS.ProcessEnv): bigint | null {
@@ -97,5 +109,6 @@ export function loadMcpConfig(env: NodeJS.ProcessEnv = process.env): McpConfig {
     maxPaymentUsd: max,
     payeeRule: payeeRuleFrom(env),
     channelMaxDeposit: channelMaxDepositFrom(env),
+    jobs: jobsFrom(env, chainId),
   };
 }

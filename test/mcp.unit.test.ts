@@ -122,3 +122,15 @@ describe("payee check", () => {
     expect(() => loadMcpConfig({ ...TEST_ADDRESSES, APHRODEL_CHANNEL_MAX_DEPOSIT: "0.001" })).toThrow(/at least 0.01/);
   });
 });
+
+describe("job tools", () => {
+  it("are off until APHRODEL_JOB_ESCROW is set, and use the 4663 USDG by default", async () => {
+    expect(loadMcpConfig(TEST_ADDRESSES).jobs).toBeNull();
+    const jobs = loadMcpConfig({ ...TEST_ADDRESSES, APHRODEL_JOB_ESCROW: "0xee671Cfaee03bb9Eb5E7FB3507C48B7985ee4f8e" }).jobs;
+    expect(jobs?.usdg).toBe("0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168");
+    const client = await connect({});
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names).not.toContain("aphrodel_hire_agent");
+  });
+});
+

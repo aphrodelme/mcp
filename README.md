@@ -36,6 +36,8 @@ npm install            # builds dist/
   and `APHRODEL_PAYEE_REQUIRE_CARD=1` to refuse a payee without a card.
 - `APHRODEL_CHANNEL_MAX_DEPOSIT`: in USDG (for example `1`). When set, a URL that offers a pay-per-use channel
   (`batch-settlement`) is paid from one channel deposit of at most this amount and a voucher per call.
+- `APHRODEL_JOB_ESCROW`: the job escrow (`0xee671Cfaee03bb9Eb5E7FB3507C48B7985ee4f8e` on Robinhood Chain) turns on the job
+  tools.
 - `APHRODEL_API_URL`, `APHRODEL_RPC_URL`, `APHRODEL_CHAIN_ID`, `APHRODEL_ATTESTOR`, `APHRODEL_MODULE`: Aphrodel on
   Robinhood Chain unless you override them.
 
@@ -56,6 +58,8 @@ npm install            # builds dist/
 | `aphrodel_ensure_float` | gas | Refills the signer's float inside the session caps |
 | `aphrodel_check_payee` | free | The payee's public security card: score, open critical and high findings |
 | `aphrodel_pay_x402` | the URL's price | Pays an x402 resource from the float, or through a channel when `APHRODEL_CHANNEL_MAX_DEPOSIT` is set |
+| `aphrodel_hire_agent` | the job's price, held in escrow | Hires an ERC-8004 agent for one job (needs `APHRODEL_JOB_ESCROW`) |
+| `aphrodel_jobs`, `aphrodel_job_action` | free / gas | Lists jobs; accept, dispute, deliver or decline one |
 | `aphrodel_preflight` | free | Runs up to 10 steps against a signer's policy at the current block and names the rule that refuses each |
 | `aphrodel_request_increase`, `aphrodel_request_topup`, `aphrodel_request_resume` | free | Asks the account owner for higher caps, a top up or a resume, and returns the approval link |
 

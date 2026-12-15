@@ -544,5 +544,80 @@ export function createAphrodelMcpServer(deps: McpDeps): McpServer {
     () => say("I will paste a signed Aphrodel reading next. Confirm it with aphrodel_verify_check and tell me whether it is valid, and if not, the reason it gives."),
   );
 
+
+  if (cfg.jobs) {
+    const { escrow, usdg } = cfg.jobs;
+    const jobId = z.string().regex(/^0x[0-9a-fA-F]{64}$/, "a job id is 0x and 64 hex characters");
+    server.registerTool(
+      "aphrodel_hire_agent",
+      {
+        title: "Hire an agent for one job",
+        description:
+          "Costs the job's price in USDG, held in the job escrow until the job settles. Hires an ERC-8004 agent by id: the price comes from the agent's float inside the session caps. The agent delivers before the deadline; you then accept with a rating, or dispute if an arbiter is named. An undelivered job refunds after its deadline. Requires APHRODEL_AGENT_KEY_FILE and APHRODEL_JOB_ESCROW, and confirm: true above APHRODEL_MCP_MAX_PAYMENT_USD.",
+        inputSchema: {
+          agentId: z.string().regex(/^\d{1,30}$/),
+          priceUsdg: z.string().regex(/^\d{1,9}(\.\d{1,6})?$/),
+          brief: z.string().min(1).max(4_000),
+          deliverWithinHours: z.number().positive().max(90 * 24).default(72),
+          reviewHours: z.number().min(1).max(30 * 24).default(24),
+          arbiter: z.string().optional(),
+          confirm: z.boolean().optional(),
+        },
+      },
+      async ({ agentId, priceUsdg, brief, deliverWithinHours, reviewHours, arbiter, confirm }) => {
+        const missing = needAgent();
+        if (missing) return missing;
+        if (arbiter !== undefined && !isAddress(arbiter)) return fail("arbiter must be a 0x address.");
+        const [whole, frac = ""] = priceUsdg.split(".");
+        const amount = BigInt(whole!) * 1_000_000n + BigInt(frac.padEnd(6, "0"));
+        const capped = overCap(Number(priceUsdg), confirm);
+        if (capped) return capped;
+        const r = await agent!.hireAgent(escrow, usdg, {
+          agentId: BigInt(agentId),
+          amount,
+          brief,
+          deliverWithin: Math.round(deliverWithinHours * 3_600),
+          reviewWindow: Math.round(reviewHours * 3_600),
+          arbiter: arbiter ? getAddress(arbiter) : undefined,
+        });
+        return ok({ jobId: r.jobId, transaction: r.hash, held: priceUsdg, next: "Wait for the agent to deliver, then call aphrodel_job_action with accept (rating 1 to 5) or dispute." });
+      },
+    );
+    server.registerTool(
+      "aphrodel_jobs",
+      {
+        title: "Jobs",
+        description: "No charge. Lists jobs in the job escrow: those this signer opened, or those of an agent id. Each shows its state, price, deadline and payout.",
+        inputSchema: { agentId: z.string().regex(/^\d{1,30}$/).optional() },
+      },
+      async ({ agentId }) => {
+        const q = agentId ? `agentId=${agentId}` : agent ? `client=${agent.signer}` : null;
+        if (!q) return fail("Give agentId, or set APHRODEL_AGENT_KEY_FILE to list this signer's jobs.");
+        const res = await fetch(`${cfg.apiUrl}/v1/jobs?${q}`);
+        if (!res.ok) return fail(res.status === 404 ? "Jobs are not open on this API yet." : `The API answered ${res.status}.`);
+        return ok(await res.json());
+      },
+    );
+    server.registerTool(
+      "aphrodel_job_action",
+      {
+        title: "Act on a job",
+        description:
+          "Gas only. Requires APHRODEL_AGENT_KEY_FILE and APHRODEL_JOB_ESCROW. As the client: accept (value = rating 1 to 5, pays the agent) or dispute. As the hired agent: deliver (value = the result, or its https or ipfs link) or decline (refunds the client). Anyone: releaseAfterReview after the review window, refundExpired after an undelivered deadline, resolveLapsed after a dispute's 14 days.",
+        inputSchema: {
+          jobId,
+          action: z.enum(["accept", "dispute", "deliver", "decline", "releaseAfterReview", "refundExpired", "resolveLapsed"]),
+          value: z.string().max(2_000).optional(),
+        },
+      },
+      async ({ jobId: id, action, value }) => {
+        const missing = needAgent();
+        if (missing) return missing;
+        if (action === "deliver" && !value) return fail("deliver needs value: the result, or a link to it.");
+        const tx = await agent!.jobAction(escrow, action, id as `0x${string}`, action === "accept" ? Number(value ?? 5) : value);
+        return ok({ jobId: id, action, transaction: tx });
+      },
+    );
+  }
   return server;
 }
