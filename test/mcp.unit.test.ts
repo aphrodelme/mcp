@@ -103,3 +103,22 @@ describe("agent key file", () => {
     expect(() => readKeyFile(path)).toThrow(/chmod 600/);
   });
 });
+
+describe("payee check", () => {
+  const card = { input: "https://shop.example", found: true, project: "shop.example", score: 64, word: "FAIR", critical: 1, high: 0, medium: 2, readAt: "2026-12-15T00:00:00.000Z" };
+
+  it("reads the payee's card through the API", async () => {
+    const client = await connect({ "/v1/payee/check": card });
+    const out = JSON.parse(text(await client.callTool({ name: "aphrodel_check_payee", arguments: { payee: "https://shop.example/report" } })));
+    expect(JSON.stringify(out)).toContain("shop.example");
+  });
+
+  it("reads the operator's payee rule and channel limit from the environment", () => {
+    expect(loadMcpConfig(TEST_ADDRESSES).payeeRule).toBeNull();
+    expect(loadMcpConfig({ ...TEST_ADDRESSES, APHRODEL_PAYEE_CHECK: "1", APHRODEL_PAYEE_MIN_SCORE: "60" }).payeeRule).toEqual({ requireCard: false, minScore: 60, maxCritical: 0, maxHigh: undefined });
+    expect(() => loadMcpConfig({ ...TEST_ADDRESSES, APHRODEL_PAYEE_CHECK: "1", APHRODEL_PAYEE_MAX_HIGH: "-1" })).toThrow(/whole number/);
+    expect(loadMcpConfig(TEST_ADDRESSES).channelMaxDeposit).toBeNull();
+    expect(loadMcpConfig({ ...TEST_ADDRESSES, APHRODEL_CHANNEL_MAX_DEPOSIT: "0.5" }).channelMaxDeposit).toBe(500_000n);
+    expect(() => loadMcpConfig({ ...TEST_ADDRESSES, APHRODEL_CHANNEL_MAX_DEPOSIT: "0.001" })).toThrow(/at least 0.01/);
+  });
+});

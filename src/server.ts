@@ -15,6 +15,8 @@ import {
   verifyDataResponse,
   preflight,
   requestApproval,
+  checkPayee,
+  payeeVerdict,
   type PreflightStep,
   type CheckResponse,
   type DataCatalogResponse,
@@ -150,6 +152,24 @@ export function createAphrodelMcpServer(deps: McpDeps): McpServer {
       if (!isAddress(address)) return fail("Expected a 0x address.");
       const r = await api(`/v1/signers/${address}`);
       return r.status === 200 ? outside(r.body) : fail(errorOf(r.body, r.status));
+    },
+  );
+
+  server.registerTool(
+    "aphrodel_check_payee",
+    {
+      title: "Check a payee",
+      description:
+        "No charge. Reads the public security card of a payee before paying it: an https site (its origin is looked up) or a contract address. Answers its overall security score, its word and the open critical and high findings, or found: false.",
+      inputSchema: { payee: z.string().max(2_048).describe("https URL of the resource or site, or a 0x contract address") },
+    },
+    async ({ payee }) => {
+      try {
+        const check = await checkPayee(payee, { api: cfg.apiUrl, fetch: doFetch });
+        return outside(cfg.payeeRule ? { ...check, verdict: payeeVerdict(check, cfg.payeeRule) } : check);
+      } catch (e) {
+        return fail(e instanceof Error ? e.message : "The payee check did not answer.");
+      }
     },
   );
 
@@ -428,7 +448,7 @@ export function createAphrodelMcpServer(deps: McpDeps): McpServer {
     {
       title: "Pay for an x402 resource",
       description:
-        "Costs the amount the URL requests (x402 `exact`, USDG), paid from the agent's float inside the session caps. Requires APHRODEL_AGENT_KEY_FILE, and confirm: true above APHRODEL_MCP_MAX_PAYMENT_USD. Accepts https URLs, or localhost.",
+        "Costs the amount the URL requests (x402 `exact`, USDG), paid from the agent's float inside the session caps. With APHRODEL_CHANNEL_MAX_DEPOSIT set, a URL that offers a pay-per-use channel (`batch-settlement`) is paid from one channel deposit and a voucher per call instead. Requires APHRODEL_AGENT_KEY_FILE, and confirm: true above APHRODEL_MCP_MAX_PAYMENT_USD. Accepts https URLs, or localhost.",
       inputSchema: { url: z.string().url(), method: z.enum(["GET", "POST"]).default("GET"), body: z.string().max(65_536).optional(), confirm: z.boolean().optional() },
     },
     async ({ url, method, body, confirm }) => {
@@ -443,10 +463,32 @@ export function createAphrodelMcpServer(deps: McpDeps): McpServer {
       const header = first.headers.get(HEADER_REQUIRED);
       if (!header) return fail("Got 402 from the URL, but no payment requirements header came with it.");
       const required = decodeHeader<PaymentRequired>(header);
+      const checkPayeeFirst = async (): Promise<string | null> => {
+        if (!cfg.payeeRule || local) return null;
+        const check = await checkPayee(url, { api: cfg.apiUrl, fetch: doFetch }).catch(() => null);
+        if (!check) return "The payee check did not answer, so nothing was paid. Retry in a minute.";
+        const verdict = payeeVerdict(check, cfg.payeeRule);
+        return verdict.ok ? null : `Not paid. ${verdict.reasons.join(" ")}`;
+      };
+      // A channel offer is paid from one deposit (up to APHRODEL_CHANNEL_MAX_DEPOSIT) and a voucher per call.
+      if (cfg.channelMaxDeposit !== null) {
+        const payer = await agent!.channels({ maxDeposit: cfg.channelMaxDeposit });
+        const offer = required.accepts.find((a) => (a.scheme as string) === "batch-settlement" && a.network === `eip155:${cfg.chainId}`);
+        if (offer && payer.offers(required as never)) {
+          const capped = overCap(Number(offer.amount) / 1e6, confirm);
+          if (capped) return capped;
+          const refused = await checkPayeeFirst();
+          if (refused) return fail(refused);
+          const paid = await payer.pay(url, init, first);
+          return outside({ status: paid.status, paid: paid.ok, channel: true, maxAmount: offer.amount, asset: offer.asset, payTo: offer.payTo, body: await paid.text() }, { max: 65_536 });
+        }
+      }
       const req = required.accepts.find((a) => a.scheme === "exact" && a.network === `eip155:${cfg.chainId}` && (a.extra?.assetTransferMethod ?? "eip3009") === "eip3009");
       if (!req) return fail(`The URL offers no x402 exact payment on chain ${cfg.chainId} in a form this server supports.`);
       const capped = overCap(Number(req.amount) / 1e6, confirm);
       if (capped) return capped;
+      const refused = await checkPayeeFirst();
+      if (refused) return fail(refused);
       await agent!.ensureFloat(getAddress(req.asset), BigInt(req.amount));
       const payload = await agent!.signPayment(req, cfg.chainId, required.resource);
       const headers = new Headers(init.headers);

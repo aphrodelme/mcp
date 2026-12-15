@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
 import { isAddress, isHex, type Address, type Hex } from "viem";
+import type { PayeeRule } from "@aphrodel/sdk";
 
 /**
  * Aphrodel MCP server settings, all from the environment. Defaults point at Aphrodel on Robinhood Chain (4663), so a client
@@ -21,6 +22,38 @@ export interface McpConfig {
   maxPaymentUsd: number;
   /** The Aphrodel site, where an owner opens an approval link. */
   siteUrl: string;
+  /**
+   * Payee rule the operator sets for aphrodel_pay_x402 (`APHRODEL_PAYEE_CHECK=1` turns it on): the resource's site is
+   * checked first and a payee that fails is refused before anything is signed. Null: no payee check.
+   */
+  payeeRule: PayeeRule | null;
+  /**
+   * Largest deposit into one pay-per-use channel, USDG atomic units (`APHRODEL_CHANNEL_MAX_DEPOSIT`, in USDG, turns
+   * channels on): a 402 that offers `batch-settlement` is then paid from a channel and a voucher per request. Null: off.
+   */
+  channelMaxDeposit: bigint | null;
+}
+
+function channelMaxDepositFrom(env: NodeJS.ProcessEnv): bigint | null {
+  const v = env.APHRODEL_CHANNEL_MAX_DEPOSIT;
+  if (v === undefined || v === "") return null;
+  const m = /^(\d{1,9})(?:\.(\d{1,6}))?$/.exec(v.trim());
+  if (!m) throw new Error("APHRODEL_CHANNEL_MAX_DEPOSIT expects a USDG amount, for example 1 or 0.5");
+  const units = BigInt(m[1]!) * 1_000_000n + BigInt((m[2] ?? "").padEnd(6, "0"));
+  if (units < 10_000n) throw new Error("APHRODEL_CHANNEL_MAX_DEPOSIT must be at least 0.01");
+  return units;
+}
+
+function payeeRuleFrom(env: NodeJS.ProcessEnv): PayeeRule | null {
+  if (env.APHRODEL_PAYEE_CHECK !== "1") return null;
+  const n = (name: string): number | undefined => {
+    const v = env[name];
+    if (v === undefined || v === "") return undefined;
+    const x = Number(v);
+    if (!Number.isInteger(x) || x < 0) throw new Error(`${name} expects a whole number of 0 or more`);
+    return x;
+  };
+  return { requireCard: env.APHRODEL_PAYEE_REQUIRE_CARD === "1", minScore: n("APHRODEL_PAYEE_MIN_SCORE"), maxCritical: n("APHRODEL_PAYEE_MAX_CRITICAL") ?? 0, maxHigh: n("APHRODEL_PAYEE_MAX_HIGH") };
 }
 
 /** Aphrodel v1 addresses come from the fresh deployment (deployments/4663.json); null until then. */
@@ -62,5 +95,7 @@ export function loadMcpConfig(env: NodeJS.ProcessEnv = process.env): McpConfig {
     module: addr(env, "APHRODEL_MODULE", MODULE_4663),
     agentKey: env.APHRODEL_AGENT_KEY_FILE ? readKeyFile(env.APHRODEL_AGENT_KEY_FILE) : null,
     maxPaymentUsd: max,
+    payeeRule: payeeRuleFrom(env),
+    channelMaxDeposit: channelMaxDepositFrom(env),
   };
 }

@@ -31,6 +31,11 @@ npm install            # builds dist/
   the key alone, readable by you alone (`chmod 600`). A file with wider permissions is rejected. The agent tools use it;
   the merchant tools work without it.
 - `APHRODEL_MCP_MAX_PAYMENT_USD`: payments above this (1 USD by default) need `confirm: true` on the call.
+- `APHRODEL_PAYEE_CHECK=1`: `aphrodel_pay_x402` reads the payee's public security card first and refuses a payee that
+  fails the rule: `APHRODEL_PAYEE_MAX_CRITICAL` (0 by default), `APHRODEL_PAYEE_MAX_HIGH`, `APHRODEL_PAYEE_MIN_SCORE`,
+  and `APHRODEL_PAYEE_REQUIRE_CARD=1` to refuse a payee without a card.
+- `APHRODEL_CHANNEL_MAX_DEPOSIT`: in USDG (for example `1`). When set, a URL that offers a pay-per-use channel
+  (`batch-settlement`) is paid from one channel deposit of at most this amount and a voucher per call.
 - `APHRODEL_API_URL`, `APHRODEL_RPC_URL`, `APHRODEL_CHAIN_ID`, `APHRODEL_ATTESTOR`, `APHRODEL_MODULE`: Aphrodel on
   Robinhood Chain unless you override them.
 
@@ -49,7 +54,8 @@ npm install            # builds dist/
 | `aphrodel_data_buy_pack` | one pack | 1,000 data calls for 1 USDG |
 | `aphrodel_allowance` | free | What your agent can still spend today |
 | `aphrodel_ensure_float` | gas | Refills the signer's float inside the session caps |
-| `aphrodel_pay_x402` | the URL's price | Pays an x402 resource from the float |
+| `aphrodel_check_payee` | free | The payee's public security card: score, open critical and high findings |
+| `aphrodel_pay_x402` | the URL's price | Pays an x402 resource from the float, or through a channel when `APHRODEL_CHANNEL_MAX_DEPOSIT` is set |
 | `aphrodel_preflight` | free | Runs up to 10 steps against a signer's policy at the current block and names the rule that refuses each |
 | `aphrodel_request_increase`, `aphrodel_request_topup`, `aphrodel_request_resume` | free | Asks the account owner for higher caps, a top up or a resume, and returns the approval link |
 
